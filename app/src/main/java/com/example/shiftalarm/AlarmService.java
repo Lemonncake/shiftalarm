@@ -95,8 +95,10 @@ public class AlarmService extends Service {
         lock = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "shiftalarm:ring");
         lock.acquire(LIMIT + 60_000L);
-        getSystemService(Vibrator.class)
-                .vibrate(VibrationEffect.createWaveform(new long[] {0, 800, 600}, 0));
+        if (Store.prefs(this).getBoolean("vibrate", true)) {
+            getSystemService(Vibrator.class)
+                    .vibrate(VibrationEffect.createWaveform(new long[] {0, 800, 600}, 0));
+        }
         raiseVolume();
         // The phone's alarm sound can be missing or unreadable (some theme
         // sounds are), so fall back to other sounds and finally a built-in beep.

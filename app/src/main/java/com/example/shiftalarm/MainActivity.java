@@ -305,6 +305,16 @@ public class MainActivity extends Activity {
         String language = Store.prefs(this).getString("lang", null);
         item(getString(R.string.language), language == null ? getString(R.string.language_system)
                 : language.equals("ru") ? "Русский" : "English", this::chooseLanguage);
+        android.widget.Switch vibration = new android.widget.Switch(this);
+        vibration.setText(R.string.vibration);
+        vibration.setTextSize(15);
+        vibration.setTextColor(Ui.TEXT);
+        vibration.setPadding(dp(16), dp(12), dp(16), dp(12));
+        vibration.setBackground(Ui.rounded(this, Ui.RAISED, 16));
+        vibration.setChecked(Store.prefs(this).getBoolean("vibrate", true));
+        vibration.setOnCheckedChangeListener((v, on) ->
+                Store.prefs(this).edit().putBoolean("vibrate", on).apply());
+        add(menu, vibration);
         add(menu, Ui.button(this, getString(R.string.test), Ui.RAISED, Ui.TEXT, () -> {
             if (!Scheduler.canSchedule(this)) return;
             Scheduler.setAt(this, "test", System.currentTimeMillis() + 10_000);

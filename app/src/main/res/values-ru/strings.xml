@@ -53,4 +53,5 @@
     <string name="change_month">Изменить месяц</string>
     <string name="cancel">Отмена</string>
     <string name="month_title">Месяц этого графика</string>
+    <string name="vibration">Вибрация</string>
 </resources>
