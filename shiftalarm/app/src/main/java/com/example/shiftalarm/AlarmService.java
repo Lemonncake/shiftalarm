@@ -22,6 +22,7 @@ import android.os.Vibrator;
 public class AlarmService extends Service {
     static final String STOP = "stop";
     static final String SNOOZE = "snooze";
+    static final String AWAKE = "awake";
     private static final long LIMIT = 10 * 60_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -32,7 +33,8 @@ public class AlarmService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
-        if (STOP.equals(action) || SNOOZE.equals(action)) {
+        if (STOP.equals(action) || SNOOZE.equals(action) || AWAKE.equals(action)) {
+            if (AWAKE.equals(action)) Scheduler.awake(this);
             if (SNOOZE.equals(action)) {
                 Scheduler.setAt(this, "snooze", System.currentTimeMillis() + 10 * 60_000L);
             }
@@ -57,6 +59,7 @@ public class AlarmService extends Service {
                 .setFullScreenIntent(screen, true)
                 .addAction(new Notification.Action.Builder(null, "Snooze 10 min", action(SNOOZE)).build())
                 .addAction(new Notification.Action.Builder(null, "Dismiss", action(STOP)).build())
+                .addAction(new Notification.Action.Builder(null, "I'm awake", action(AWAKE)).build())
                 .build();
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -66,7 +69,10 @@ public class AlarmService extends Service {
 
         if (!ringing) ring();
         handler.removeCallbacksAndMessages(null);
-        handler.postDelayed(this::stopSelf, LIMIT);
+        // In a series, fall silent before the next one so each is noticeable.
+        int step = Store.interval(this);
+        long limit = step == 0 ? LIMIT : Math.min(LIMIT, (step - 1) * 60_000L);
+        handler.postDelayed(this::stopSelf, limit);
         return START_NOT_STICKY;
     }
 

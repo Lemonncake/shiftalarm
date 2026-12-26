@@ -17,17 +17,31 @@ final class Store {
 
     static ScheduleParser.Kind kind(Context c, LocalDate d) {
         String s = prefs(c).getString("day:" + d, null);
-        return s == null ? ScheduleParser.Kind.OFF : ScheduleParser.Kind.valueOf(s);
+        return parse(s);
+    }
+
+    /** Also reads values saved by older versions (PURPLE, RED) as OFF. */
+    private static ScheduleParser.Kind parse(String s) {
+        for (ScheduleParser.Kind k : ScheduleParser.Kind.values()) {
+            if (k.name().equals(s)) return k;
+        }
+        return ScheduleParser.Kind.OFF;
     }
 
     static void setKind(Context c, LocalDate d, ScheduleParser.Kind k) {
         prefs(c).edit().putString("day:" + d, k.name()).apply();
     }
 
-    static void saveMonth(Context c, YearMonth month, ScheduleParser.Kind[] kinds) {
+    static void saveMonth(Context c, YearMonth month, ScheduleParser.Kind[] kinds,
+                          String[] codes, String[] shapes) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (int i = 0; i < kinds.length; i++) {
-            e.putString("day:" + month.atDay(i + 1), kinds[i].name());
+        for (int i = 0; i < month.lengthOfMonth(); i++) {
+            LocalDate d = month.atDay(i + 1);
+            boolean read = i < kinds.length;
+            e.putString("day:" + d, read ? kinds[i].name() : ScheduleParser.Kind.OFF.name());
+            e.putString("text:" + d, read ? codes[i] : null); // null removes it
+            e.putString("shape:" + d, read ? shapes[i] : null);
+            e.remove("code:" + d); // pictures saved by version 1.1
         }
         e.apply();
     }
@@ -37,7 +51,7 @@ final class Store {
         for (Map.Entry<String, ?> e : prefs(c).getAll().entrySet()) {
             if (e.getKey().startsWith("day:")) {
                 out.put(LocalDate.parse(e.getKey().substring(4)),
-                        ScheduleParser.Kind.valueOf((String) e.getValue()));
+                        parse((String) e.getValue()));
             }
         }
         return out;
@@ -52,6 +66,44 @@ final class Store {
         prefs(c).edit().putInt("time:" + k.name(), minutes).apply();
     }
 
+    /** The duty code of this day, or null. */
+    static String code(Context c, LocalDate d) {
+        return prefs(c).getString("text:" + d, null);
+    }
+
+    /** Corrects a code, and remembers what that cell looked like for later imports. */
+    static void setCode(Context c, LocalDate d, String code) {
+        SharedPreferences.Editor e = prefs(c).edit().putString("text:" + d, code);
+        String shape = prefs(c).getString("shape:" + d, null);
+        if (shape != null && code != null) e.putString("learned:" + shape, code);
+        e.apply();
+    }
+
+    static Recognizer recognizer(Context c) {
+        Recognizer r = new Recognizer();
+        for (String[] t : Templates.ALL) r.add(t[0], Recognizer.Glyph.decode(t[1]));
+        for (Map.Entry<String, ?> e : prefs(c).getAll().entrySet()) {
+            if (e.getKey().startsWith("learned:")) {
+                r.add((String) e.getValue(), Recognizer.Glyph.decode(e.getKey().substring(8)));
+            }
+        }
+        return r;
+    }
+
+    /** Minutes between alarms in a series; 0 means a single alarm. */
+    static int interval(Context c) {
+        return prefs(c).getInt("interval", 10);
+    }
+
+    static void setInterval(Context c, int minutes) {
+        prefs(c).edit().putInt("interval", minutes).apply();
+    }
+
+    /** True if "I'm awake" was pressed for this day. */
+    static boolean awake(Context c, LocalDate d) {
+        return d.toString().equals(prefs(c).getString("awake", null));
+    }
+
     static String format(int minutes) {
         return String.format(java.util.Locale.US, "%02d:%02d", minutes / 60, minutes % 60);
     }
@@ -61,9 +113,7 @@ final class Store {
             case GREEN: return 0xFF92D050;
             case ORANGE: return 0xFFFFC000;
             case BLUE: return 0xFF8EA9DB;
-            case PURPLE: return 0xFFB18CD9;
-            case RED: return 0xFFFF6B6B;
-            default: return 0xFFF2F2F2;
+            default: return 0xFF2C2C2E;
         }
     }
 

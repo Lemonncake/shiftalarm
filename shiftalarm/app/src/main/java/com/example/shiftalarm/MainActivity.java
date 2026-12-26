@@ -52,6 +52,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 2 && result == RESULT_OK && data != null) {
+            month = YearMonth.parse(data.getStringExtra("month"));
+        }
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("month", month.toString());
@@ -72,8 +80,9 @@ public class MainActivity extends Activity {
     private void draw() {
         page.removeAllViews();
         warnings();
+        awakeButton();
         page.addView(button("Import schedule picture",
-                () -> startActivity(new Intent(this, ImportActivity.class))));
+                () -> startActivityForResult(new Intent(this, ImportActivity.class), 2)));
 
         LinearLayout header = new LinearLayout(this);
         header.addView(button("<", () -> { month = month.minusMonths(1); draw(); }), 150, -2);
@@ -95,14 +104,31 @@ public class MainActivity extends Activity {
             grid.addView(new TextView(this), width, 1);
         }
         for (int d = 1; d <= month.lengthOfMonth(); d++) {
-            grid.addView(day(month.atDay(d)), width, (int) (width * 1.1));
+            grid.addView(day(month.atDay(d), width), width, (int) (width * 1.45));
         }
         page.addView(grid);
 
-        page.addView(text("Alarm time for each colour", 18));
+        page.addView(text("First alarm for each colour", 18));
         for (ScheduleParser.Kind k : ScheduleParser.Kind.values()) {
             if (k != ScheduleParser.Kind.OFF) page.addView(timeRow(k));
         }
+
+        int step = Store.interval(this);
+        page.addView(button(step == 0 ? "Repeat: single alarm"
+                : "Repeat: every " + step + " min for 2 hours", () -> {
+            int[] steps = {0, 5, 10, 15, 20, 30};
+            String[] names = new String[steps.length];
+            for (int i = 0; i < steps.length; i++) {
+                names[i] = steps[i] == 0 ? "Single alarm" : "Every " + steps[i] + " min";
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Repeat for 2 hours")
+                    .setItems(names, (dialog, i) -> {
+                        Store.setInterval(this, steps[i]);
+                        changed();
+                    })
+                    .show();
+        }));
 
         page.addView(button("Test alarm in 10 seconds", () -> {
             if (!Scheduler.canSchedule(this)) return;
@@ -138,22 +164,46 @@ public class MainActivity extends Activity {
         }
         if (missing.length() > 0) {
             TextView t = text("No alarm will ring for these shifts until you set a time:" + missing, 16);
-            t.setTextColor(0xFFC62828);
+            t.setTextColor(0xFFFF8A80);
             page.addView(t);
         }
+    }
+
+    private void awakeButton() {
+        int left = Scheduler.remainingToday(this);
+        if (left == 0) return;
+        if (Store.awake(this, LocalDate.now())) {
+            page.addView(button("Today's alarms are off. Turn back on", () -> {
+                Scheduler.undoAwake(this);
+                draw();
+            }));
+            return;
+        }
+        Button b = button("I'm awake: turn off today's alarms (" + left + " left)", () -> {
+            Scheduler.awake(this);
+            startService(new Intent(this, AlarmService.class).setAction(AlarmService.STOP));
+            draw();
+        });
+        b.setTextSize(18);
+        page.addView(b, -1, 200);
     }
 
     private void settings(String action) {
         startActivity(new Intent(action, Uri.parse("package:" + getPackageName())));
     }
 
-    private TextView day(LocalDate date) {
+    private TextView day(LocalDate date, int width) {
         ScheduleParser.Kind k = Store.kind(this, date);
         int minutes = k == ScheduleParser.Kind.OFF ? -1 : Store.time(this, k);
         TextView t = text(date.getDayOfMonth()
                 + (minutes < 0 ? "" : "\n" + Store.format(minutes)), 13);
         t.setGravity(Gravity.CENTER);
         t.setBackgroundColor(Store.color(k));
+        t.setTextColor(k == ScheduleParser.Kind.OFF ? 0xFFEEEEEE : 0xFF111111);
+        t.setPadding(0, 4, 0, 4);
+        String code = k == ScheduleParser.Kind.OFF ? null : Store.code(this, date);
+        // Two-word codes go on two lines so they fit the narrow cell.
+        if (code != null) t.append("\n" + code.replace(' ', '\n'));
         if (date.equals(LocalDate.now())) t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setOnClickListener(v -> {
             ScheduleParser.Kind[] kinds = ScheduleParser.Kind.values();
@@ -165,9 +215,23 @@ public class MainActivity extends Activity {
                         Store.setKind(this, date, kinds[i]);
                         changed();
                     })
+                    .setNeutralButton("Change code", (dialog, i) -> chooseCode(date))
                     .show();
         });
         return t;
+    }
+
+    private void chooseCode(LocalDate date) {
+        String[] names = new String[Recognizer.CODES.length + 1];
+        names[0] = "No code";
+        System.arraycopy(Recognizer.CODES, 0, names, 1, Recognizer.CODES.length);
+        new AlertDialog.Builder(this)
+                .setTitle("Code for " + date)
+                .setItems(names, (dialog, i) -> {
+                    Store.setCode(this, date, i == 0 ? null : names[i]);
+                    draw();
+                })
+                .show();
     }
 
     private LinearLayout timeRow(ScheduleParser.Kind k) {
@@ -175,6 +239,7 @@ public class MainActivity extends Activity {
         int minutes = Store.time(this, k);
         TextView name = text(Store.label(k), 16);
         name.setBackgroundColor(Store.color(k));
+        name.setTextColor(0xFF111111);
         name.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
         row.addView(button(minutes < 0 ? "No alarm" : Store.format(minutes), () -> {
@@ -192,7 +257,7 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);
-        t.setTextColor(0xFF111111);
+        t.setTextColor(0xFFEEEEEE);
         t.setPadding(8, 8, 8, 8);
         return t;
     }

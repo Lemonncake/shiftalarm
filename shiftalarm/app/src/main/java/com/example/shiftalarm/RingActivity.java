@@ -33,7 +33,8 @@ public class RingActivity extends Activity {
         clock.setGravity(Gravity.CENTER);
         box.addView(clock, -1, -2);
         box.addView(button("Snooze 10 min", AlarmService.SNOOZE), -1, 220);
-        box.addView(button("Dismiss", AlarmService.STOP), -1, 220);
+        box.addView(button("Dismiss this one", AlarmService.STOP), -1, 220);
+        box.addView(button("I'm awake: stop for today", AlarmService.AWAKE), -1, 220);
         setContentView(box);
     }
 
