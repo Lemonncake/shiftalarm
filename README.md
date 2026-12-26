@@ -4,13 +4,6 @@ Android app (8.1+): reads your row from a picture of the shift table, shows it
 on a calendar, and sets an alarm on each shift day at the time you chose for
 that colour.
 
-## Get the APK
-
-**GitHub (nothing to install on your computer):** create a repository, upload the
-contents of this folder (including the hidden `.github` folder), open the
-**Actions** tab, wait for "Build APK", and download `ShiftAlarm-apk`.
-
-**Android Studio:** open this folder, then Build > Build APK(s).
 
 ## Use
 
