@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
             p.width = cell - dp(4);
             p.height = (int) (cell * 1.5);
             p.setMargins(dp(2), dp(2), dp(2), dp(2));
+            p.setGravity(Gravity.TOP);
             grid.addView(day(date), p);
         }
         page.addView(grid);
