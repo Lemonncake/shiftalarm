@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
@@ -34,6 +35,11 @@ public class AlarmService extends Service {
     private int volumeBefore = -1;
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.localize(base));
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (STOP.equals(action) || SNOOZE.equals(action) || AWAKE.equals(action)) {
@@ -47,7 +53,7 @@ public class AlarmService extends Service {
 
         NotificationManager nm = getSystemService(NotificationManager.class);
         NotificationChannel channel = new NotificationChannel(
-                "alarm", "Alarms", NotificationManager.IMPORTANCE_HIGH);
+                "alarm", getString(R.string.channel), NotificationManager.IMPORTANCE_HIGH);
         channel.setSound(null, null); // the service plays the sound itself
         nm.createNotificationChannel(channel);
 
@@ -55,14 +61,14 @@ public class AlarmService extends Service {
                 new Intent(this, RingActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "alarm")
                 .setSmallIcon(R.drawable.ic_alarm)
-                .setContentTitle("Time for your shift")
+                .setContentTitle(getString(R.string.alarm_title))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setOngoing(true)
                 .setContentIntent(screen)
                 .setFullScreenIntent(screen, true)
-                .addAction(new Notification.Action.Builder(null, "Snooze 10 min", action(SNOOZE)).build())
-                .addAction(new Notification.Action.Builder(null, "Dismiss", action(STOP)).build())
-                .addAction(new Notification.Action.Builder(null, "I'm awake", action(AWAKE)).build())
+                .addAction(new Notification.Action.Builder(null, getString(R.string.snooze), action(SNOOZE)).build())
+                .addAction(new Notification.Action.Builder(null, getString(R.string.dismiss), action(STOP)).build())
+                .addAction(new Notification.Action.Builder(null, getString(R.string.awake_short), action(AWAKE)).build())
                 .build();
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -94,11 +100,15 @@ public class AlarmService extends Service {
         raiseVolume();
         // The phone's alarm sound can be missing or unreadable (some theme
         // sounds are), so fall back to other sounds and finally a built-in beep.
+        Uri beep = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.beep);
+        String mode = Sounds.mode(this);
+        if (mode.equals("beep") && play(beep)) return;
+        if (mode.equals("file") && play(Uri.fromFile(Sounds.file(this)))) return;
         Uri[] sounds = {
                 RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                 RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE),
-                Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.beep),
+                beep,
         };
         for (Uri sound : sounds) {
             if (sound != null && play(sound)) break;

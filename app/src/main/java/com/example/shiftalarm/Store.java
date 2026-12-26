@@ -113,12 +113,16 @@ final class Store {
             case GREEN: return 0xFF92D050;
             case ORANGE: return 0xFFFFC000;
             case BLUE: return 0xFF8EA9DB;
-            default: return 0xFF2C2C2E;
+            default: return Ui.SURFACE;
         }
     }
 
-    static String label(ScheduleParser.Kind k) {
-        String n = k.name();
-        return n.charAt(0) + n.substring(1).toLowerCase(java.util.Locale.US);
+    static String label(Context c, ScheduleParser.Kind k) {
+        switch (k) {
+            case GREEN: return c.getString(R.string.green);
+            case ORANGE: return c.getString(R.string.orange);
+            case BLUE: return c.getString(R.string.blue);
+            default: return c.getString(R.string.day_off);
+        }
     }
 }

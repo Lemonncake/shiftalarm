@@ -4,10 +4,18 @@ Android app (8.1+): reads your row from a picture of the shift table, shows it
 on a calendar, and sets an alarm on each shift day at the time you chose for
 that colour.
 
+## Get the APK
+
+**GitHub (nothing to install on your computer):** create a repository, upload the
+contents of this folder (including the hidden `.github` folder), open the
+**Actions** tab, wait for "Build APK", and download `ShiftAlarm-apk`.
+
+**Android Studio:** open this folder, then Build > Build APK(s).
 
 ## Use
 
-1. Import schedule picture, tap your name, check the month, Save.
+1. In the menu (or by swiping right) choose "Import schedule picture", or share
+   a picture from another app to Shift Alarm. Tap your name, check the month, Save.
 2. Set the first alarm time for each colour; it repeats for two hours. Until you do, that colour is silent.
 3. Run "Test alarm in 10 seconds" with the phone locked.
 4. Tap any calendar day to correct it.

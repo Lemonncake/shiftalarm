@@ -2,6 +2,7 @@ package com.example.shiftalarm;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -21,19 +22,30 @@ public class ImportActivity extends Activity {
     private LinearLayout page;
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.localize(base));
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setFitsSystemWindows(true);
-        TextView hint = new TextView(this);
-        hint.setText("Tap your name. Drag to move, pinch to zoom.");
-        hint.setTextSize(16);
-        hint.setPadding(24, 16, 24, 16);
-        page.addView(hint);
+        TextView hint = Ui.text(this, getString(R.string.tap_name), 16, Ui.TEXT);
+        hint.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
+        hint.setBackground(Ui.rounded(this, Ui.SURFACE, 16));
+        LinearLayout.LayoutParams margins = new LinearLayout.LayoutParams(-1, -2);
+        margins.setMargins(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
+        page.addView(hint, margins);
         setContentView(page);
 
-        if (state == null) {
+        if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            // A picture shared from another app. Only content: addresses are
+            // accepted, so no app can point us at our own private files.
+            Uri shared = getIntent().getParcelableExtra(Intent.EXTRA_STREAM);
+            show(shared != null && "content".equals(shared.getScheme()) ? shared : null);
+        } else if (state == null) {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("image/*"), 1);
@@ -47,9 +59,13 @@ public class ImportActivity extends Activity {
             finish();
             return;
         }
-        Bitmap image = load(data.getData());
+        show(data.getData());
+    }
+
+    private void show(Uri uri) {
+        Bitmap image = uri == null ? null : load(uri);
         if (image == null) {
-            Toast.makeText(this, "Could not open that picture", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.open_failed, Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -84,8 +100,7 @@ public class ImportActivity extends Activity {
     private void read(ScheduleParser parser, int[] pixels, int w, int y) {
         ScheduleParser.Row tapped = parser.row(y);
         if (tapped == null) {
-            Toast.makeText(this, "No schedule row found there. Tap your name.",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.no_row, Toast.LENGTH_LONG).show();
             return;
         }
         ScheduleParser.Row row = parser.lowest(tapped);
@@ -103,39 +118,44 @@ public class ImportActivity extends Activity {
         confirm(row.kinds, codes, shapes, month == null ? YearMonth.now() : month, month != null);
     }
 
-    private static String name(YearMonth m) {
-        return m.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US));
+    private String name(YearMonth m) {
+        return m.format(DateTimeFormatter.ofPattern("LLLL yyyy", Ui.locale(this)));
     }
 
     private void confirm(ScheduleParser.Kind[] kinds, String[] codes, String[] shapes,
                          YearMonth month, boolean detected) {
         StringBuilder summary = new StringBuilder();
-        if (!detected) summary.append("The month was not recognised. Please check it.\n\n");
+        if (!detected) summary.append(getString(R.string.month_unknown)).append("\n\n");
         if (month.lengthOfMonth() != kinds.length) {
-            summary.append("The picture has ").append(kinds.length).append(" days, but ")
-                    .append(name(month)).append(" has ").append(month.lengthOfMonth())
-                    .append(".\n\n");
+            summary.append(getString(R.string.month_length, kinds.length, name(month),
+                    month.lengthOfMonth())).append("\n\n");
         }
         for (int i = 0; i < kinds.length; i++) {
             if (kinds[i] == ScheduleParser.Kind.OFF) continue;
-            summary.append(i + 1).append("  ").append(Store.label(kinds[i]));
+            summary.append(i + 1).append("  ").append(Store.label(this, kinds[i]));
             if (codes[i] != null) summary.append("  ").append(codes[i]);
             summary.append('\n');
         }
-        summary.append("\nA \"?\" is a code that could not be read. After saving, tap that day "
-                + "to set it.");
+        summary.append('\n').append(getString(R.string.unread_hint));
         new AlertDialog.Builder(this)
                 .setTitle(name(month))
                 .setMessage(summary)
-                .setPositiveButton("Save", (dialog, which) -> {
+                .setPositiveButton(R.string.save, (dialog, which) -> {
                     Store.saveMonth(this, month, kinds, codes, shapes);
                     Scheduler.reschedule(this);
-                    setResult(RESULT_OK, new Intent().putExtra("month", month.toString()));
+                    if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
+                        startActivity(new Intent(this, MainActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                        | Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                .putExtra("month", month.toString()));
+                    } else {
+                        setResult(RESULT_OK, new Intent().putExtra("month", month.toString()));
+                    }
                     finish();
                 })
-                .setNeutralButton("Change month",
+                .setNeutralButton(R.string.change_month,
                         (dialog, which) -> chooseMonth(kinds, codes, shapes, month))
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -148,7 +168,7 @@ public class ImportActivity extends Activity {
             names[i] = name(months[i]);
         }
         new AlertDialog.Builder(this)
-                .setTitle("Month of this schedule")
+                .setTitle(R.string.month_title)
                 .setItems(names, (dialog, i) -> confirm(kinds, codes, shapes, months[i], true))
                 .setOnCancelListener(d -> confirm(kinds, codes, shapes, current, true))
                 .show();
