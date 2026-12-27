@@ -45,19 +45,31 @@ struct ScheduleParser {
     private static let dark = 110
     /// Looser limit for grid lines that resizing has blurred to grey.
     private static let faint = 150
+    /// For the thinnest lines of the Д/Н table in a shrunken copy.
+    private static let faintest = 175
 
     private let px: Pixels
     private let strongLines: [Int]
     private let faintLines: [Int]
+    private let faintestLines: [Int]
 
     init(_ pixels: Pixels) {
         px = pixels
         strongLines = ScheduleParser.horizontalLines(pixels, ScheduleParser.dark)
         faintLines = ScheduleParser.horizontalLines(pixels, ScheduleParser.faint)
+        faintestLines = ScheduleParser.horizontalLines(pixels, ScheduleParser.faintest)
     }
 
     /// The row containing this y coordinate.
     func row(at tapY: Int) -> Row? {
+        // The Д/Н table has thin lines between a person's two rows. Resizing
+        // fades them, and a missed one joins the rows, so look for faint ones first.
+        let typed = row(tapY, faintLines, ScheduleParser.faint)
+        if let fainter = row(tapY, faintestLines, ScheduleParser.faintest), fainter.type != nil,
+           typed?.type == nil || fainter.kinds.count > (typed?.kinds.count ?? 0) {
+            return fainter
+        }
+        if let typed = typed, typed.type != nil { return typed }
         let out = row(tapY, strongLines, ScheduleParser.dark)
         if let out = out, out.greyDays.contains(true) { return out }
         // A missed line can hide the header: try again with fainter lines.
@@ -169,9 +181,9 @@ struct ScheduleParser {
         if Double(edges[1] - edges[0]) > cell * 2.5 { return nil } // a name, not a letter
         let box = Box(x0: edges[0] + 1, y0: top + 1, x1: edges[1], y1: bottom)
         guard let g = Recognizer.glyph(px, box), g.aspect >= 0.5, g.aspect <= 1.6 else { return nil }
-        // Д has a bar near its foot, Н only a bar across the middle.
-        if bar(g, 7, Recognizer.rows) > 0.55 { return .day }
-        return bar(g, 3, 8) > 0.55 ? .night : nil
+        // Н has a bar across the middle, Д only one near its foot.
+        if bar(g, 3, 8) > 0.5 { return .night }
+        return bar(g, 7, Recognizer.rows) > 0.45 ? .day : nil
     }
 
     /// The strongest horizontal stroke across the middle of rows from..<to.

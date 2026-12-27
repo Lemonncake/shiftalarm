@@ -38,10 +38,12 @@ public final class ScheduleParser {
     private static final int DARK = 110;
     /** Looser limit for grid lines that resizing has blurred to grey. */
     private static final int FAINT = 150;
+    /** For the thinnest lines of the Д/Н table in a shrunken copy. */
+    private static final int FAINTEST = 175;
 
     private final int[] px;
     private final int w, h;
-    private final List<Integer> strongLines, faintLines;
+    private final List<Integer> strongLines, faintLines, faintestLines;
 
     public ScheduleParser(int[] px, int w, int h) {
         this.px = px;
@@ -49,10 +51,20 @@ public final class ScheduleParser {
         this.h = h;
         strongLines = horizontalLines(DARK);
         faintLines = horizontalLines(FAINT);
+        faintestLines = horizontalLines(FAINTEST);
     }
 
     /** The row containing this y coordinate, or null. */
     public Row row(int tapY) {
+        // The Д/Н table has thin lines between a person's two rows. Resizing
+        // fades them, and a missed one joins the rows, so look for faint ones first.
+        Row typed = row(tapY, faintLines, FAINT);
+        Row fainter = row(tapY, faintestLines, FAINTEST);
+        if (fainter != null && fainter.type != null && (typed == null || typed.type == null
+                || fainter.kinds.length > typed.kinds.length)) {
+            return fainter;
+        }
+        if (typed != null && typed.type != null) return typed;
         Row out = row(tapY, strongLines, DARK);
         if (out != null && shaded(out)) return out;
         // A missed line can hide the header: try again with fainter lines.
@@ -202,10 +214,9 @@ public final class ScheduleParser {
         if (edges[1] - edges[0] > cell * 2.5) return null; // a name, not a letter
         Recognizer.Glyph g = Recognizer.glyph(px, w, new int[] {edges[0] + 1, top + 1, edges[1], bottom});
         if (g == null || g.aspect < 0.5 || g.aspect > 1.6) return null;
-        // Д has a bar near its foot, Н only a bar across the middle.
-        double foot = bar(g, 7, Recognizer.ROWS), middle = bar(g, 3, 8);
-        if (foot > 0.55) return Kind.DAY;
-        return middle > 0.55 ? Kind.NIGHT : null;
+        // Н has a bar across the middle, Д only one near its foot.
+        if (bar(g, 3, 8) > 0.5) return Kind.NIGHT;
+        return bar(g, 7, Recognizer.ROWS) > 0.45 ? Kind.DAY : null;
     }
 
     /** The strongest horizontal stroke across the middle of rows from..to. */
